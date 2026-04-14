@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>儿童记忆翻牌游戏</title>
+<style>
+* {
+  margin:0; padding:0; box-sizing:border-box;
+  font-family:'Arial Rounded MT Bold', sans-serif;
+}
+body {
+  background: linear-gradient(135deg, #a8cafe, #c49eed, #86e8b9);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:10px;
+  gap:12px;
+}
+
+.menu {
+  text-align:center;
+  background:white;
+  padding:25px 35px;
+  border-radius:24px;
+  box-shadow:0 10px 25px rgba(0,0,0,0.15);
+}
+.menu h1 {
+  font-size:48px; /* 增大40% */
+  color:#5a4abf;
+  margin-bottom:22px;
+}
+.level-btn {
+  display:block;
+  width:230px;
+  padding:16px;
+  margin:10px auto;
+  border:none;
+  border-radius:18px;
+  font-size:27px; /* 增大40% */
+  font-weight:bold;
+  color:white;
+  cursor:pointer;
+  transition:transform 0.2s ease;
+}
+.level-btn:hover {
+  transform:scale(1.05);
+}
+.low    { background:#60a5fa; }
+.mid1   { background:#4f6ff1; }
+.mid2   { background:#8b5cf6; }
+.high   { background:#34d399; }
+
+.info {
+  display:flex;
+  gap:18px;
+  font-size:24px; /* 增大40% */
+  font-weight:bold;
+  color:#222;
+  background:white;
+  padding:10px 20px;
+  border-radius:14px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.1);
+}
+.game-container {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  max-width:620px;
+}
+
+.game {
+  display:grid;
+  gap:4px;
+  padding:8px;
+  border-radius:14px;
+  background:rgba(255,255,255,0.3);
+  box-shadow:0 6px 16px rgba(0,0,0,0.1);
+  width:100%;
+  aspect-ratio:1/1;
+}
+
+.card {
+  position:relative;
+  cursor:pointer;
+  transform-style:preserve-3d;
+  transition:transform 0.4s ease;
+  border-radius:8px;
+  box-shadow:0 2px 6px rgba(0,0,0,0.15);
+}
+.card:hover {
+  transform:scale(1.03);
+}
+
+.card .back {
+  position:absolute;
+  width:100%;
+  height:100%;
+  background: #1a3680;
+  border-radius:8px;
+  backface-visibility:hidden;
+}
+
+.card .front {
+  position:absolute;
+  width:100%;
+  height:100%;
+  background:#fff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size: clamp(17px, 4.2vw, 34px); /* 增大40% */
+  border-radius:8px;
+  backface-visibility:hidden;
+  transform:rotateY(180deg);
+}
+
+.card.flip {
+  transform:rotateY(180deg);
+}
+.card.matched {
+  pointer-events:none;
+}
+
+.btn-group {
+  display:flex;
+  gap:10px;
+}
+.back-btn, .restart-btn {
+  padding:10px 20px;
+  background:#625afe;
+  color:white;
+  border:none;
+  border-radius:12px;
+  font-weight:bold;
+  font-size:21px; /* 增大40% */
+  cursor:pointer;
+}
+.restart-btn {
+  background:#ec4899;
+}
+.back-btn:hover {
+  background:#5046d1;
+}
+.restart-btn:hover {
+  background:#db2777;
+}
+</style>
+</head>
+<body>
+
+<div class="menu" id="menu">
+  <h1>🎮 记忆翻牌大挑战</h1>
+  <button class="level-btn low" onclick="startGame(4)">简单 4×4</button>
+  <button class="level-btn mid1" onclick="startGame(6)">稍难 6×6</button>
+  <button class="level-btn mid2" onclick="startGame(8)">困难 8×8</button>
+  <button class="level-btn high" onclick="startGame(10)">极难 10×10</button>
+</div>
+
+<div class="game-container" id="gameArea" style="display:none;">
+  <div class="info">
+    <div>步数: <span id="steps">0</span></div>
+    <div>配对: <span id="matches">0</span>/<span id="total"></span></div>
+    <div>时间: <span id="timer">00:00</span></div>
+  </div>
+  <div class="game" id="game"></div>
+  <div class="btn-group">
+    <button class="restart-btn" onclick="restartGame()">重玩一次</button>
+    <button class="back-btn" onclick="backToMenu()">返回选关</button>
+  </div>
+</div>
+
+<script>
+let audioCtx;
+function initAudio(){
+  if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+}
+function beep(){
+  try{initAudio();
+  const o=audioCtx.createOscillator();
+  o.type="sine";o.frequency.value=700;
+  o.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.1);}catch(e){}
+}
+function winSound(){
+  try{initAudio();
+  const o=audioCtx.createOscillator();
+  o.type="sine";o.frequency.value=1200;
+  o.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.4);}catch(e){}
+}
+
+let currentSize;
+const emojis = [
+  '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐨','🦁','🐷','🐸','🐵','🐔','🐧','🦆',
+  '🐴','🦄','🐳','🦈','🐙','🦐','🦑','🦀','🐠','🐡','🦎','🦖','🦕','🐲','🐌',
+  '🐒','🐕','🐩','🐏','🐑','🐂','🐄','🐃','🐅','🐆','🐇','🐉','🐊','🐋','🐌',
+  '🐍','🐎','🐏','🐐','🐓','🐤','🐦','🐧','🐘','🐪','🐫','🐬','🐭','🐮','🐯'
+];
+let lockBoard = false;
+let firstCard, secondCard;
+let steps, matches, totalPairs;
+let timer, startTime, isPlaying;
+
+// 开始游戏
+function startGame(size) {
+  currentSize = size;
+  const totalCards = size * size;
+  totalPairs = totalCards / 2;
+  
+  document.getElementById('total').textContent = totalPairs;
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('gameArea').style.display = 'flex';
+  resetGameState();
+  createCards();
+}
+
+// 重玩当前难度
+function restartGame() {
+  resetGameState();
+  createCards();
+}
+
+// 返回菜单
+function backToMenu() {
+  clearInterval(timer);
+  document.getElementById('menu').style.display = 'block';
+  document.getElementById('gameArea').style.display = 'none';
+}
+
+// 重置游戏数据
+function resetGameState() {
+  clearInterval(timer);
+  lockBoard = false;
+  firstCard = null;
+  secondCard = null;
+  steps = 0;
+  matches = 0;
+  isPlaying = false;
+  document.getElementById('steps').textContent = 0;
+  document.getElementById('matches').textContent = 0;
+  document.getElementById('timer').textContent = '00:00';
+}
+
+// 创建卡片（格子数量100%正确）
+function createCards() {
+  const gameEl = document.getElementById('game');
+  gameEl.innerHTML = '';
+  gameEl.style.gridTemplateColumns = `repeat(${currentSize}, 1fr)`;
+
+  const totalCards = currentSize * currentSize;
+  const pairsNeeded = totalCards / 2;
+
+  const usedEmojis = emojis.slice(0, pairsNeeded);
+  const cardList = [...usedEmojis, ...usedEmojis].sort(() => Math.random() - 0.5);
+
+  cardList.forEach(em => {
+    const card = document.createElement('div');
+    card.classList.add('card');
+    card.dataset.em = em;
+
+    const front = document.createElement('div');
+    front.classList.add('front');
+    front.textContent = em;
+
+    const back = document.createElement('div');
+    back.classList.add('back');
+
+    card.appendChild(front);
+    card.appendChild(back);
+    card.addEventListener('click', flipCard);
+    gameEl.appendChild(card);
+  });
+}
+
+function startTimer() {
+  if (isPlaying) return;
+  isPlaying = true;
+  startTime = Date.now();
+  timer = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - startTime)/1000);
+    const m = String(Math.floor(elapsed/60)).padStart(2,'0');
+    const s = String(elapsed%60).padStart(2,'0');
+    document.getElementById('timer').textContent = `${m}:${s}`;
+  },1000);
+}
+
+function flipCard() {
+  initAudio();
+  if (lockBoard) return;
+  if (this === firstCard) return;
+  if (this.classList.contains('flip')) return;
+
+  this.classList.add('flip');
+  startTimer();
+
+  if (!firstCard) {
+    firstCard = this;
+    return;
+  }
+
+  secondCard = this;
+  lockBoard = true;
+  steps++;
+  document.getElementById('steps').textContent = steps;
+  checkMatch();
+}
+
+function checkMatch() {
+  const isMatch = firstCard.dataset.em === secondCard.dataset.em;
+
+  if (isMatch) {
+    beep();
+    firstCard.classList.add('matched');
+    secondCard.classList.add('matched');
+    matches++;
+    document.getElementById('matches').textContent = matches;
+    resetCards();
+    checkWin();
+  } else {
+    setTimeout(() => {
+      firstCard.classList.remove('flip');
+      secondCard.classList.remove('flip');
+      resetCards();
+    }, 600);
+  }
+}
+
+function resetCards() {
+  firstCard = null;
+  secondCard = null;
+  lockBoard = false;
+}
+
+function checkWin() {
+  if (matches === totalPairs) {
+    clearInterval(timer);
+    winSound();
+    setTimeout(() => {
+      alert(`🎉 恭喜通关！\n步数：${steps}\n用时：${document.getElementById('timer').textContent}`);
+    }, 500);
+  }
+}
+</script>
+</body>
+</html>
